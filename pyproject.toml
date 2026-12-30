@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mockingbird"
+version = "0.1.0"
+description = "The Mockingbird optimizer: Muon with NorMuon and a certified fp16 Newton-Schulz for 2-D weights, AdamW for 1-D weights"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["torch>=2.4"]
+
+[project.optional-dependencies]
+# mockingbird.kernels: Triton kernels, and Gluon kernels for sm_90. The caller
+# workspace of the NS plans reads the CUDA Array Interface with torch, which needs numpy.
+kernels = ["triton>=3.8", "numpy>=1.24"]
+test = ["pytest>=7.4", "numpy>=1.24"]
+dev = ["mockingbird[kernels,test]", "ruff>=0.5"]
+
+[tool.setuptools]
+zip-safe = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["mockingbird*"]
+
+[tool.pytest.ini_options]
+minversion = "7.4"
+testpaths = ["tests"]
+# --strict-markers makes an unregistered marker a collection error. The GPU tests are
+# skipped at runtime by tests/conftest.py when no CUDA device is available.
+addopts = "--tb=short --strict-markers -ra"
+markers = [
+    "gpu: requires a CUDA device (auto-skipped by conftest when unavailable)",
+    "slow: takes more than ~30 s",
+]
+
+[tool.ruff]
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
