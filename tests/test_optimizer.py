@@ -107,7 +107,7 @@ def test_use_muon_true_on_a_vector_raises() -> None:
         optimizer.step()
 
 
-@pytest.mark.parametrize("ns_schedule", ["cert6", "cert7"])
+@pytest.mark.parametrize("ns_schedule", ["cert6", "cert7", "cert8"])
 def test_one_step_is_the_transcription_of_the_stages(ns_schedule: str) -> None:
     """One step of two matrices and one vector against the stages, bit for bit.
 
@@ -196,19 +196,21 @@ def test_the_defaults_are_the_tuned_settings() -> None:
     assert optimizer.ns_residual_steps == 6
 
 
-def test_cert7_gives_another_step_with_the_split_in_each_of_its_steps() -> None:
-    """ns_schedule="cert7": 7 residual steps by default, and other weights after a step.
+def test_each_schedule_gives_another_step_with_the_split_in_each_of_its_steps() -> None:
+    """Each ns_schedule: its steps as residual steps by default, and its own weights.
 
     An explicit ns_residual_steps stays as it is.
     """
-    cert7 = Mockingbird([nn.Parameter(torch.zeros(2, 2))], ns_schedule="cert7")
-    assert cert7.schedule is CERTIFIED["cert7"] and cert7.ns_residual_steps == 7
+    for name, steps in (("cert7", 7), ("cert8", 8)):
+        optimizer = Mockingbird([nn.Parameter(torch.zeros(2, 2))], ns_schedule=name)
+        assert optimizer.schedule is CERTIFIED[name]
+        assert optimizer.ns_residual_steps == steps
     explicit = Mockingbird(
-        [nn.Parameter(torch.zeros(2, 2))], ns_schedule="cert7", ns_residual_steps=4
+        [nn.Parameter(torch.zeros(2, 2))], ns_schedule="cert8", ns_residual_steps=4
     )
     assert explicit.ns_residual_steps == 4
     weights = []
-    for ns_schedule in ("cert6", "cert7"):
+    for ns_schedule in ("cert6", "cert7", "cert8"):
         model = _model(9)
         optimizer = Mockingbird(
             model.parameters(), ns_schedule=ns_schedule, backend="torch"
@@ -216,6 +218,7 @@ def test_cert7_gives_another_step_with_the_split_in_each_of_its_steps() -> None:
         _steps(model, optimizer, range(1))
         weights.append(model[0].weight.detach().clone())
     assert not torch.equal(weights[0], weights[1])
+    assert not torch.equal(weights[1], weights[2])
 
 
 def test_the_scheduler_moves_the_two_rates() -> None:
@@ -352,7 +355,8 @@ def test_the_closure_gives_the_loss() -> None:
         ({"backend": "cuda"}, "backend"),
         ({"sm_budget": 0}, "sm_budget"),
         ({"cautious": 1}, "cautious"),
-        ({"ns_schedule": "cert8"}, "ns_schedule"),
+        ({"ns_schedule": "cert9"}, "ns_schedule"),
+        ({"ns_schedule": "cert8", "ns_residual_steps": 9}, "from 0 to 8"),
         ({"ns_schedule": 6}, "ns_schedule"),
         ({"ns_residual_steps": 7}, "None or an int from 0 to 6"),
         ({"ns_schedule": "cert7", "ns_residual_steps": 8}, "from 0 to 7"),
@@ -410,7 +414,7 @@ def test_auto_on_a_cuda_device_fits_one_batch() -> None:
 
 @pytest.mark.gpu
 @pytest.mark.skipif(not _sm90(), reason="the kernels need an sm_90 device")
-@pytest.mark.parametrize("ns_schedule", ["cert6", "cert7"])
+@pytest.mark.parametrize("ns_schedule", ["cert6", "cert7", "cert8"])
 def test_one_kernel_step_agrees_with_the_torch_step(ns_schedule: str) -> None:
     """One step on the kernels and on the torch path, from the same fp32 weights.
 

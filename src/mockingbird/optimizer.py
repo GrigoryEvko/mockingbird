@@ -20,7 +20,8 @@ The matrix step, for each matrix W of (m, n), with the options of its param grou
 2. M ← β·M + (1 − β)·G, then the Nesterov combine N = (1 − β)·G + β·M.
 3. F = NS(N): the Newton-Schulz iteration with the robust scaling of Mockingbird: the
    S4 normalization and a certified schedule of ``mockingbird.schedules``
-   (``ns_schedule``: CERT6_ROBUST, 6 steps, the preset, or CERT7_ROBUST, 7 steps).
+   (``ns_schedule``: CERT6_ROBUST, 6 steps, the preset, CERT7_ROBUST, 7 steps, or
+   CERT8_ROBUST, 8 steps).
 4. NorMuon: each index of the long side gets the scale rsqrt(v), with v the running
    mean (β2) of the squares along the short side, and the update keeps the norm of F.
 5. U = 0.2·sqrt(max(m, n))·NorMuon(F). The scale gives U the RMS of an AdamW update,
@@ -53,16 +54,17 @@ CERT6_ROBUST lifts the tail more: each normalized singular value of 1.18e-3 or m
 gets 0.99 or more, against 3.54e-3 before. No training run compares the two
 schedules.
 
-The NS options. ``ns_schedule`` "cert6" (the preset) gives CERT6_ROBUST, and "cert7"
-gives CERT7_ROBUST. CERT7 lifts the tail more (the edge 5.02e-4), at 1.16 times the
-NS time: on 1 024 rows of DeepSeek-V3 gradients at a short side of 7168, the
-first-order loss of the step falls from 0.83 % to 0.13 %. No training run measures
-CERT7. ``ns_residual_steps`` is the number of first steps of the kernel NS with the
-fp8 split storage of X. None (the preset) gives the split in each step, the
-configuration of the certificate. Fewer steps take less time, with measured errors
-only: on a steep spectrum at 1024 × 4096, the CPU form of the kernel specification
-gives 1.9 (CERT6) and 2.5 (CERT7) times the error of the split in each step with 3
-residual steps. The torch path ignores it.
+The NS options. ``ns_schedule`` "cert6" (the preset) gives CERT6_ROBUST, "cert7"
+gives CERT7_ROBUST and "cert8" gives CERT8_ROBUST. The longer schedules lift the tail
+more (the edges 5.02e-4 and 2.43e-4), at 1.16 and 1.32 times the NS time: on 1 024
+rows of DeepSeek-V3 gradients at a short side of 7168, the first-order loss of the
+step falls from 0.83 % to 0.13 % and 0.04 %. No training run measures CERT7 or CERT8.
+``ns_residual_steps`` is the number of first steps of the kernel NS with the fp8
+split storage of X. None (the preset) gives the split in each step, the configuration
+of the certificate. Fewer steps take less time, with measured errors only: on a steep
+spectrum at 1024 × 4096, the CPU form of the kernel specification gives 1.9 (CERT6),
+2.5 (CERT7) and 2.8 (CERT8) times the error of the split in each step with 3 residual
+steps. The torch path ignores it.
 
 The two paths of the matrix step (``backend``):
 
@@ -411,7 +413,7 @@ class Mockingbird(torch.optim.Optimizer):
         normuon: True (the preset) for NorMuon, False for the plain update
             0.2·sqrt(max(m, n))·F
         ns_schedule: The NS schedule, a key of ``mockingbird.schedules.CERTIFIED``:
-            "cert6" (the preset) or "cert7"
+            "cert6" (the preset), "cert7" or "cert8"
         ns_residual_steps: The first steps of the kernel NS with the fp8 split
             storage of X, from 0 to the steps of the schedule. None (the preset)
             gives the split in each step, the configuration of the certificate

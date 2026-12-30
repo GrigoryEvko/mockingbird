@@ -75,7 +75,7 @@ A vector gets AdamW at the rate `lr * adamw_lr_ratio`, with the state of
 | `adamw_weight_decay` | `2.2e-5` | The decoupled decay of the vectors |
 | `use_muon` | `None` | `None`: by the dimensions. `True` or `False`: the rule of the group |
 | `normuon` | `True` | `False` gives the plain update 0.2·sqrt(max(m, n))·F |
-| `ns_schedule` | `"cert6"` | The NS schedule: `"cert6"` or `"cert7"` |
+| `ns_schedule` | `"cert6"` | The NS schedule: `"cert6"`, `"cert7"` or `"cert8"` |
 | `ns_residual_steps` | `None` | The kernel NS steps with the fp8 split of X. `None`: each step |
 | `backend` | `"auto"` | `"auto"`, `"kernels"` or `"torch"` |
 | `sm_budget` | `None` | The SMs that the kernels can use. `None`: all |
@@ -84,8 +84,8 @@ Each option from `lr` to `use_muon` is also an option of a param group.
 
 ## Newton-Schulz schedules
 
-Both schedules are certified for the robust scaling: the S4 norm, an fp16 body with
-power-of-two scales, and the fp8 split storage X = X̂ + 2^-6·R̂ in each step. The
+The three schedules are certified for the robust scaling: the S4 norm, an fp16 body
+with power-of-two scales, and the fp8 split storage X = X̂ + 2^-6·R̂ in each step. The
 certificate bounds each output singular value for each finite input, under a measured
 model of the rounding errors. The safety factor is the multiple of those errors that
 it absorbs. The lift edge is the smallest normalized singular value that maps to 0.99
@@ -95,10 +95,11 @@ or more.
 |---|---|---|---|---|
 | `CERT6_ROBUST` | 6 | 4.29 / 3.57 | 1.18e-3 | 1.00 |
 | `CERT7_ROBUST` | 7 | 4.15 / 4.14 | 5.02e-4 | 1.16 |
+| `CERT8_ROBUST` | 8 | 4.32 / 3.51 | 2.43e-4 | 1.32 |
 
-On 1 024 rows of DeepSeek-V3 gradients at a short side of 7168, CERT6 loses 0.83 %
-and CERT7 0.13 % of the first-order loss decrease of the exact polar factor. No
-training run has measured CERT7 yet, thus CERT6 is the default.
+On 1 024 rows of DeepSeek-V3 gradients at a short side of 7168, CERT6 loses 0.83 %,
+CERT7 0.13 % and CERT8 0.04 % of the first-order loss decrease of the exact polar
+factor. No training run has measured CERT7 or CERT8 yet, thus CERT6 is the default.
 
 The certificate holds with the split in each step, the default of the optimizer.
 `ns_residual_steps=k` keeps the split in the first k steps only. That is faster, but
