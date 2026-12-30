@@ -20,14 +20,15 @@ Schedule        Steps  s            Lift edge  Loss (%)            NS time
 ==============  =====  ===========  =========  ==================  ========
 CERT6_ROBUST    6      4.29 / 3.57  1.18e-3    0.83 / 0.25 / 1.18  1
 CERT7_ROBUST    7      4.15 / 4.14  5.02e-4    0.13 / 0.01 / 0.23  1.16
+CERT8_ROBUST    8      4.32 / 3.51  2.43e-4    0.04 / 0.00 / 0.03  1.32
 ==============  =====  ===========  =========  ==================  ========
 
 The certificate assumes the split in each step. Thus a kernel plan with fewer residual
 steps (``mockingbird.kernels._ns16_tiles.split_flags``) has measured errors only.
 
-Public names: :data:`CERT6_ROBUST`, :data:`CERT7_ROBUST`, :data:`CERTIFIED`,
-:data:`ORTHO_MARGIN`, :data:`ORTHO_EPS`, :data:`MUON_SCALE`, :data:`NORMUON_FLOOR`,
-``Schedule``.
+Public names: :data:`CERT6_ROBUST`, :data:`CERT7_ROBUST`, :data:`CERT8_ROBUST`,
+:data:`CERTIFIED`, :data:`ORTHO_MARGIN`, :data:`ORTHO_EPS`, :data:`MUON_SCALE`,
+:data:`NORMUON_FLOOR`, ``Schedule``.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from __future__ import annotations
 __all__ = [
     "CERT6_ROBUST",
     "CERT7_ROBUST",
+    "CERT8_ROBUST",
     "CERTIFIED",
     "MUON_SCALE",
     "NORMUON_FLOOR",
@@ -70,8 +72,27 @@ CERT7_ROBUST: Schedule = (
     (1.8292270759381286, -1.1601877686883373, 0.3309486939107844),
 )
 
+#: The certified 8-step schedule of the class S4, 1.32 times the NS time of
+#: CERT6_ROBUST. s = 4.32 (3.51 at a short side of 7168), band error 5.8e-12, lift edge
+#: 2.43e-4, gain after step 1 1 080, κ 39.2, overshoot 1.0000. The last step is almost
+#: the quintic Newton-Schulz step (15/8, −10/8, 3/8).
+CERT8_ROBUST: Schedule = (
+    (7.651539922531815, -18.74959251228371, 13.054330115853132),
+    (3.6581813799544323, -2.0702141946091386, 0.3316085810326972),
+    (3.6168065915961036, -2.060309375630617, 0.3009021299982196),
+    (3.5733786025329626, -2.300604480426502, 0.4111326310600629),
+    (3.0113795881931074, -2.1475231796611145, 0.43298736210537714),
+    (2.1508875763873387, -1.5309467406168784, 0.4040281852252117),
+    (1.8800772399162213, -1.2555972729334468, 0.3755311547092021),
+    (1.875000046864436, -1.2500000521582957, 0.3750000052938605),
+)
+
 #: The certified schedules by name: the values of ``Mockingbird(ns_schedule=...)``.
-CERTIFIED: dict[str, Schedule] = {"cert6": CERT6_ROBUST, "cert7": CERT7_ROBUST}
+CERTIFIED: dict[str, Schedule] = {
+    "cert6": CERT6_ROBUST,
+    "cert7": CERT7_ROBUST,
+    "cert8": CERT8_ROBUST,
+}
 
 #: The margin and the epsilon of the input normalization: X0 = G / (N·margin + eps).
 ORTHO_MARGIN = 1.0125

@@ -12,7 +12,8 @@ The stages of the matrix step, for one matrix W of (rows, cols):
 2. :func:`momentum_`: M ← β·M + (1 − β)·G, then N = (1 − β)·G + β·M (Nesterov).
 3. :func:`newton_schulz`: F = NS(N) with the robust normalization
    X0 = N / (S4·1.0125 + 1e-7), S4 = ‖N Nᵀ‖_F^½, and a certified schedule of
-   ``mockingbird.schedules`` (CERT6_ROBUST, the preset, or CERT7_ROBUST).
+   ``mockingbird.schedules`` (CERT6_ROBUST, the preset, CERT7_ROBUST or
+   CERT8_ROBUST).
 4. :func:`scaled_update`: NorMuon (:func:`normuon_`), then U = 0.2·sqrt(max(rows,
    cols))·NorMuon(F).
 5. :func:`apply_update_`: count and zero the non-finite values of U, the decay, then

@@ -82,8 +82,9 @@ def preset_residual_steps(schedule: Sequence[Sequence[float]]) -> int:
     CERT6_ROBUST gets ``PRESET_RESIDUAL_STEPS``, the schedule of that measurement.
     Each other schedule gets its steps: the split in each step, the configuration of
     the certificate. A steeper schedule lifts the noise of an fp16 store more: on the
-    steep spectrum at 1024 × 4096 of the note of ``PRESET_RESIDUAL_STEPS``, CERT7 with
-    3 residual steps has 2.5 times the error of its split in each step. O(steps).
+    steep spectrum at 1024 × 4096 of the note of ``PRESET_RESIDUAL_STEPS``, CERT7 and
+    CERT8 with 3 residual steps have 2.5 and 2.8 times the error of their split in
+    each step. O(steps).
     """
     as_tuple = tuple(tuple(float(value) for value in step) for step in schedule)
     return PRESET_RESIDUAL_STEPS if as_tuple == CERT6_ROBUST else len(as_tuple)

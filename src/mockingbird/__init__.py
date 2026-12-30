@@ -11,8 +11,8 @@ The other modules:
     and on each device that the kernels do not take.
 
 ``mockingbird.schedules``
-    The certified Newton-Schulz schedules (CERT6_ROBUST, CERT7_ROBUST) and the
-    constants of the step.
+    The certified Newton-Schulz schedules (CERT6_ROBUST, CERT7_ROBUST,
+    CERT8_ROBUST) and the constants of the step.
 
 ``mockingbird.kernels``
     The Triton and Gluon kernels of one Muon step: the momentum with Nesterov, the

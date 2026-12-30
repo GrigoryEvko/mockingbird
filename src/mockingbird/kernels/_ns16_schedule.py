@@ -39,7 +39,7 @@ schedule table has one fp32 row of :func:`schedule_width` values for each matrix
 columns of ``SCHEDULE_FIELDS``, then ``STEP_FIELDS`` for each step.
 
 Public names: the constants, :data:`CERT6_ROBUST`, :data:`CERT7_ROBUST`,
-:data:`CLIENT_5`, :func:`step_bounds`, :func:`coefficient_rows`,
+:data:`CERT8_ROBUST`, :data:`CLIENT_5`, :func:`step_bounds`, :func:`coefficient_rows`,
 :func:`schedule_width`, and the device functions :func:`pow2_f64`,
 :func:`frexp_exponent`, :func:`store_exp`, :func:`chunk_norm`, :func:`norm_bound`,
 :func:`schedule_matrix`, :func:`pairwise_sum`, :func:`default_chunk_norm`,
@@ -56,11 +56,12 @@ import triton
 import triton.language as tl
 
 from mockingbird.kernels.newton_schulz import STABLE_EXPRESS_COEFFS
-from mockingbird.schedules import CERT6_ROBUST, CERT7_ROBUST, Schedule
+from mockingbird.schedules import CERT6_ROBUST, CERT7_ROBUST, CERT8_ROBUST, Schedule
 
 __all__ = [
     "CERT6_ROBUST",
     "CERT7_ROBUST",
+    "CERT8_ROBUST",
     "CLIENT_5",
     "COEF_FIELDS",
     "SCHEDULE_FIELDS",
@@ -85,8 +86,9 @@ __all__ = [
 
 # ── Schedules ───────────────────────────────────────────────────────────────
 
-# CERT6_ROBUST and CERT7_ROBUST, the certified schedules of the robust scaling, and the
-# type Schedule come from mockingbird.schedules: the torch path reads the same values.
+# CERT6_ROBUST, CERT7_ROBUST and CERT8_ROBUST, the certified schedules of the robust
+# scaling, and the type Schedule come from mockingbird.schedules: the torch path reads
+# the same values.
 #: The 5-step schedule of the default scaling: the five base steps of the bf16
 #: iteration (``newton_schulz.STABLE_EXPRESS_COEFFS``).
 CLIENT_5: Schedule = tuple(

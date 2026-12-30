@@ -16,9 +16,9 @@ each one:
 
 The other tests cover the grouped plan of a wave, two plans of one step, a CUDA graph,
 the host synchronization, the compiled levels and the ValueError rules. The CPU tests
-cover the schedule module and the specification. The robust scaling has two certified
-schedules: CERT6_ROBUST (the preset, in each test of the robust scaling) and
-CERT7_ROBUST (the tests with "cert7" in their names).
+cover the schedule module and the specification. The robust scaling has three certified
+schedules: CERT6_ROBUST (the preset, in each test of the robust scaling), CERT7_ROBUST
+and CERT8_ROBUST (the tests with "long_schedule" in their names, one case for each).
 
 The WS levels (``gemm="ws"``, the Gluon kernels of ``_ns_ws``) must give the bits of
 the Triton levels and of the specification. Their tests compare the integer view of
@@ -58,14 +58,20 @@ from tests.muon.test_newton_schulz import (  # noqa: E402
 SCALINGS = list(ns16.SCALINGS)
 SCHEDULES = {"default": ns16.CLIENT_5, "robust": ns16.CERT6_ROBUST}
 # The certified schedules of the robust scaling.
-ROBUST_SCHEDULES = {"cert6": ns16.CERT6_ROBUST, "cert7": ns16.CERT7_ROBUST}
+ROBUST_SCHEDULES = {
+    "cert6": ns16.CERT6_ROBUST,
+    "cert7": ns16.CERT7_ROBUST,
+    "cert8": ns16.CERT8_ROBUST,
+}
+# The certified schedules after CERT6, with tests of their own.
+LONG_SCHEDULES = {"cert7": ns16.CERT7_ROBUST, "cert8": ns16.CERT8_ROBUST}
 # The error limit of each scaling against the fp64 iteration of the same scaling.
 # The default limit comes from a measurement of the matrices of these tests: a
 # maximum of 1.85e-3 (a 7 × 9 matrix), and 7.9e-4 or less on the workload shapes. The
-# robust limit holds for CERT6 with its preset and for CERT7 with the split in each
-# step: on the CPU form of the specification, the inputs of these tests (the shapes of
-# the error tests, the three column profiles, two seeds) give at most 1.17e-3 and
-# 1.21e-3 (a 64 × 64 matrix).
+# robust limit holds for CERT6 with its preset and for CERT7 and CERT8 with the split
+# in each step: on the CPU form of the specification, the inputs of these tests (the
+# shapes of the error tests, the three column profiles, two seeds) give at most
+# 1.17e-3, 1.21e-3 and 1.07e-3 (a 64 × 64 matrix).
 ERROR_LIMITS = {"default": 2.5e-3, "robust": 1.5e-3}
 STORE_LIMIT = 2.0**14
 # The residual steps of the robust scaling with tests of their own. The preset (3)
@@ -274,7 +280,7 @@ def test_step_bounds_agree_and_stay_in_the_band() -> None:
     The envelope after each step stays near 1. The certified schedule lifts to about
     2.1 in its first two steps.
     """
-    limits = {"default": 1.1, "cert6": 3.5, "cert7": 3.5}
+    limits = {"default": 1.1, "cert6": 3.5, "cert7": 3.5, "cert8": 3.5}
     for name, steps in {"default": ns16.CLIENT_5, **ROBUST_SCHEDULES}.items():
         bounds = schedule_module.step_bounds(steps)
         assert bounds == spec.step_bounds(steps), name
@@ -297,9 +303,10 @@ def test_package_and_specification_constants_agree() -> None:
     for name in ("NORM_BITS", "NORM_SHIFT", "S4_FRACTION_BITS", "S4_ROUND_SHIFT"):
         assert getattr(spec, name) == getattr(schedule_module, name), name
     assert ns16.CLIENT_5 == ns_bf16_spec.BASE_STEPS
-    assert len(ns16.CERT6_ROBUST) == 6 and len(ns16.CERT7_ROBUST) == 7
+    assert [len(steps) for steps in ROBUST_SCHEDULES.values()] == [6, 7, 8]
     assert ns16.CERT6_ROBUST is certified.CERT6_ROBUST
     assert ns16.CERT7_ROBUST is certified.CERT7_ROBUST
+    assert ns16.CERT8_ROBUST is certified.CERT8_ROBUST
     assert certified.CERTIFIED == ROBUST_SCHEDULES
 
 
@@ -315,14 +322,19 @@ def test_schedule_check_and_the_preset_residual_steps() -> None:
     assert ns16._check_schedule("robust", as_lists) == ns16.CERT7_ROBUST
     assert ns16_tiles.preset_residual_steps(ns16.CERT6_ROBUST) == 3
     assert ns16_tiles.preset_residual_steps(ns16.CERT7_ROBUST) == 7
+    assert ns16_tiles.preset_residual_steps(ns16.CERT8_ROBUST) == 8
     assert ns16_tiles.preset_residual_steps([list(s) for s in ns16.CERT6_ROBUST]) == 3
     assert spec.preset_residual_steps(ns16.CERT6_ROBUST) == 3
     assert spec.preset_residual_steps(ns16.CERT7_ROBUST) == 7
+    assert spec.preset_residual_steps(ns16.CERT8_ROBUST) == 8
     check = ns16._check_residual_option
     assert check("robust", None, ns16.CERT7_ROBUST) == 7
+    assert check("robust", None, ns16.CERT8_ROBUST) == 8
     assert check("robust", 4, ns16.CERT7_ROBUST) == 4
     with pytest.raises(ValueError, match="from 0 to 7"):
         check("robust", 8, ns16.CERT7_ROBUST)
+    with pytest.raises(ValueError, match="from 0 to 8"):
+        check("robust", 9, ns16.CERT8_ROBUST)
     bad_schedules = [
         (),
         ((1.0, 0.0, 0.0),) * 9,
@@ -439,62 +451,72 @@ def test_spec_residual_steps_keep_r_in_the_first_steps() -> None:
         spec.ns_fp16(G, robust, scaling="robust", residual_steps=7)
 
 
-def test_spec_cert7_has_the_split_in_each_step_by_default() -> None:
-    """Do a test of the preset of CERT7: R̂ in the prologue and in each of its 7 steps.
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
+def test_spec_long_schedule_has_the_split_in_each_step_by_default(name: str) -> None:
+    """Do a test of the preset of CERT7 and CERT8: R̂ in the prologue and in each step.
 
-    The preset gives the bits of k = 7, and k = 4 gives other bits. The last step
-    writes R̂′ only with the split in each step.
+    The preset gives the bits of k = the steps, and k = 4 gives other bits. The last
+    step writes R̂′ only with the split in each step.
     """
     G = shaped("noise", 24, 40, 1.0, seed=6)
-    cert7 = ns16.CERT7_ROBUST
+    schedule = LONG_SCHEDULES[name]
+    steps = len(schedule)
     trace: list = []
-    preset = spec.ns_fp16(G, cert7, trace=trace, scaling="robust")
-    assert [step for _, name, step, _ in trace if name == "R"] == list(range(8))
-    explicit = spec.ns_fp16(G, cert7, scaling="robust", residual_steps=7)
+    preset = spec.ns_fp16(G, schedule, trace=trace, scaling="robust")
+    assert [step for _, kind, step, _ in trace if kind == "R"] == list(range(steps + 1))
+    explicit = spec.ns_fp16(G, schedule, scaling="robust", residual_steps=steps)
     assert torch.equal(preset, explicit)
     assert not torch.equal(
-        preset, spec.ns_fp16(G, cert7, scaling="robust", residual_steps=4)
+        preset, spec.ns_fp16(G, schedule, scaling="robust", residual_steps=4)
     )
     with pytest.raises(ValueError, match="residual_steps"):
-        spec.ns_fp16(G, cert7, scaling="robust", residual_steps=8)
+        spec.ns_fp16(G, schedule, scaling="robust", residual_steps=steps + 1)
 
 
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
 @pytest.mark.parametrize("kind", ["rank1", "flat", "steep", "noise"])
-def test_spec_cert7_stored_values_stay_below_the_limit(kind: str) -> None:
-    """Do a test of the scales of CERT7: each stored fp16 tensor is below 2^14."""
+def test_spec_long_schedule_stored_values_stay_below_the_limit(
+    kind: str, name: str
+) -> None:
+    """Do a test of the scales of CERT7 and CERT8: each fp16 tensor is below 2^14."""
+    schedule = LONG_SCHEDULES[name]
     for scale in (1e-30, 1e-8, 1.0, 1e8, 1e30):
         G = torch.stack([shaped(kind, 48, 160, scale, seed=seed) for seed in (2, 3)])
         trace: list = []
-        out = spec.ns_fp16(G, ns16.CERT7_ROBUST, trace=trace, scaling="robust")
+        out = spec.ns_fp16(G, schedule, trace=trace, scaling="robust")
         assert torch.isfinite(out).all(), (kind, scale)
-        assert {name for _, name, _, _ in trace} == {"X0", "R", "A", "B", "X"}
-        assert {step for _, name, step, _ in trace if name == "X"} == set(range(1, 8))
+        assert {tensor for _, tensor, _, _ in trace} == {"X0", "R", "A", "B", "X"}
+        x_steps = {step for _, tensor, step, _ in trace if tensor == "X"}
+        assert x_steps == set(range(1, len(schedule) + 1))
         worst = max(trace, key=lambda entry: entry[3])
         assert worst[3] < STORE_LIMIT, (kind, scale, worst)
 
 
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
 @pytest.mark.parametrize("residual_steps", [None, 4])
-def test_spec_cert7_accuracy_on_the_cpu(residual_steps: int | None) -> None:
-    """Do a test of CERT7 in the specification against its fp64 iteration.
+def test_spec_long_schedule_accuracy_on_the_cpu(
+    residual_steps: int | None, name: str
+) -> None:
+    """Do a test of CERT7 and CERT8 in the specification against the fp64 iteration.
 
     The split in each step (the preset) is more accurate than 4 residual steps on a
-    steep spectrum, where the 7 steps lift the noise of the fp16 store most.
+    steep spectrum, where the long schedules lift the noise of the fp16 store most.
     """
     generator = torch.Generator().manual_seed(4)
     G = torch.randn(3, 96, 256, generator=generator) * 1e-3
-    cert7 = ns16.CERT7_ROBUST
-    out = spec.ns_fp16(G, cert7, scaling="robust", residual_steps=residual_steps)
-    error = relative_errors(out, exact(G, "robust", cert7))
+    schedule = LONG_SCHEDULES[name]
+    out = spec.ns_fp16(G, schedule, scaling="robust", residual_steps=residual_steps)
+    error = relative_errors(out, exact(G, "robust", schedule))
     assert float(error.max()) < ERROR_LIMITS["robust"]
     steep = shaped("steep", 128, 512, 1.0, seed=7)
     errors = [
         float(
             relative_errors(
-                spec.ns_fp16(steep, cert7, scaling="robust", residual_steps=k),
-                exact(steep, "robust", cert7),
+                spec.ns_fp16(steep, schedule, scaling="robust", residual_steps=k),
+                exact(steep, "robust", schedule),
             )
         )
-        for k in (7, 4, 3)
+        for k in (len(schedule), 4, 3)
     ]
     assert errors[0] < errors[1] < errors[2], errors
 
@@ -956,30 +978,32 @@ def test_residual_steps_select_the_fp8_levels(device: torch.device) -> None:
         assert_same_layout_bits(actual, wanted)
 
 
-# ── GPU: the schedule CERT7_ROBUST ──────────────────────────────────────────
+# ── GPU: the long schedules CERT7_ROBUST and CERT8_ROBUST ───────────────────
 
 
 @pytest.mark.gpu
-def test_cert7_plan_has_seven_steps_and_the_split_in_each(
-    device: torch.device,
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
+def test_long_schedule_plan_has_its_steps_and_the_split_in_each(
+    device: torch.device, name: str
 ) -> None:
-    """Do a test of the attributes and the compiled levels of a CERT7 plan.
+    """Do a test of the attributes and the compiled levels of a CERT7 or CERT8 plan.
 
-    The preset residual steps are 7, the plan has 3 + 3·7 levels, and each update level
-    has the fp8 chain on wgmma. A single call keeps one cached plan for each schedule,
-    and a schedule of lists has the key of its tuple.
+    The preset residual steps are the steps S, the plan has 3 + 3·S levels, and each
+    update level has the fp8 chain on wgmma. A single call keeps one cached plan for
+    each schedule, and a schedule of lists has the key of its tuple.
     """
-    cert7 = ns16.CERT7_ROBUST
+    schedule = LONG_SCHEDULES[name]
+    steps = len(schedule)
     plan = build_plan(
-        SMALL_GROUPS, scaling="robust", schedule=cert7, device=device, gemm="triton"
+        SMALL_GROUPS, scaling="robust", schedule=schedule, device=device, gemm="triton"
     )
-    assert plan.schedule == plan._plan.schedule == cert7
-    assert plan.residual_steps == plan._plan.residual_steps == 7
+    assert plan.schedule == plan._plan.schedule == schedule
+    assert plan.residual_steps == plan._plan.residual_steps == steps
     plan(make_inputs(SMALL_GROUPS, seed=70))
     launches = [
         launch for key in plan._plan._launches for launch in plan._plan._launches[key]
     ]
-    assert len(launches) == 3 + 3 * 7
+    assert len(launches) == 3 + 3 * steps
     for launch in launches:
         if launch.phase == ns16.PHASE_UPDATE:
             ptx = launch.compiled.asm["ptx"]
@@ -987,88 +1011,98 @@ def test_cert7_plan_has_seven_steps_and_the_split_in_each(
             assert ".e4m3.e4m3" in ptx, launch.level
     G = momentum_like(2, 192, 512, seed=71)
     six = ns16.orthogonalize_fp16(G, scaling="robust").clone()
-    seven = ns16.orthogonalize_fp16(G, scaling="robust", schedule=cert7).clone()
-    assert not torch.equal(six, seven)
+    longer = ns16.orthogonalize_fp16(G, scaling="robust", schedule=schedule).clone()
+    assert not torch.equal(six, longer)
     count = len(ns16._SINGLE_PLANS)
-    as_lists = [list(step) for step in cert7]
+    as_lists = [list(step) for step in schedule]
     again = ns16.orthogonalize_fp16(G, scaling="robust", schedule=as_lists)
     assert len(ns16._SINGLE_PLANS) == count
-    assert_same_layout_bits(again, seven)
+    assert_same_layout_bits(again, longer)
 
 
 @pytest.mark.gpu
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
 @pytest.mark.parametrize("residual_steps", [None, 4])
-def test_cert7_gives_the_spec_bits_in_each_class(
-    device: torch.device, residual_steps: int | None
+def test_long_schedule_gives_the_spec_bits_in_each_class(
+    device: torch.device, residual_steps: int | None, name: str
 ) -> None:
-    """Do a test of CERT7 in the two Triton classes and in a single call.
+    """Do a test of CERT7 and CERT8 in the two Triton classes and in a single call.
 
     1408 × 2048 is a TMA group, and the other groups are pointer groups. Each group
     gives the bits of the specification with the same schedule and k, for the fp32 and
     the bf16 output. The preset k also obeys the error bound of the robust scaling.
     """
-    cert7 = ns16.CERT7_ROBUST
+    schedule = LONG_SCHEDULES[name]
     inputs = make_inputs(SMALL_GROUPS, seed=72)
     options = dict(
-        scaling="robust", schedule=cert7, residual_steps=residual_steps, gemm="triton"
+        scaling="robust",
+        schedule=schedule,
+        residual_steps=residual_steps,
+        gemm="triton",
     )
     for out_dtype in (torch.float32, torch.bfloat16):
         plan = build_plan(SMALL_GROUPS, device=device, out_dtype=out_dtype, **options)
         assert set(plan.classes.values()) == {"ptr", "tma"}
         for G, out in zip(inputs, plan(inputs), strict=True):
             last = G.shape[0] - 1
-            wanted = spec_bits(G[last], "robust", out_dtype, residual_steps, cert7)
+            wanted = spec_bits(G[last], "robust", out_dtype, residual_steps, schedule)
             assert_same_layout_bits(out[last], wanted)
     single = ns16.orthogonalize_fp16(inputs[2], **options)
-    wanted = spec_bits(inputs[2][0], "robust", torch.float32, residual_steps, cert7)
+    wanted = spec_bits(inputs[2][0], "robust", torch.float32, residual_steps, schedule)
     assert_same_layout_bits(single[0], wanted)
     if residual_steps is None:
         for G in inputs:
-            out = ns16.orthogonalize_fp16(G, scaling="robust", schedule=cert7)
-            check_samples(G, out, "robust", indices=[0], schedule=cert7)
+            out = ns16.orthogonalize_fp16(G, scaling="robust", schedule=schedule)
+            check_samples(G, out, "robust", indices=[0], schedule=schedule)
 
 
 @pytest.mark.gpu
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
 @pytest.mark.parametrize("power", [0.0, 0.5, 1.0])
-def test_cert7_error_against_fp64_on_the_workload_groups(power: float) -> None:
-    """Do a test of the error bound of CERT7 on each workload group, three profiles."""
-    cert7 = ns16.CERT7_ROBUST
+def test_long_schedule_error_against_fp64_on_the_workload_groups(
+    power: float, name: str
+) -> None:
+    """Do a test of the error bound of CERT7 and CERT8 on each workload group."""
+    schedule = LONG_SCHEDULES[name]
     groups = [(rows, cols, min(2, batches[0])) for (rows, cols), batches in WORKLOAD]
     inputs = [
         momentum_like(batch, rows, cols, seed=73 + index, power=power)
         for index, (rows, cols, batch) in enumerate(groups)
     ]
-    outputs = build_plan(groups, scaling="robust", schedule=cert7)(inputs)
+    outputs = build_plan(groups, scaling="robust", schedule=schedule)(inputs)
     for (rows, cols, _), G, out in zip(groups, inputs, outputs, strict=True):
         assert torch.isfinite(out).all()
-        error = float(relative_errors(out, exact(G, "robust", cert7)).max())
+        error = float(relative_errors(out, exact(G, "robust", schedule)).max())
         assert error < ERROR_LIMITS["robust"], f"{rows}x{cols}: error {error:.2e}"
 
 
 @pytest.mark.gpu
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
 @pytest.mark.parametrize("shape", [(192, 2048), (512, 512)], ids=_case_id)
-def test_cert7_stress_matrices_stay_finite_and_isolated(
-    shape: tuple[int, int],
+def test_long_schedule_stress_matrices_stay_finite_and_isolated(
+    shape: tuple[int, int], name: str
 ) -> None:
-    """Do a test of the stress matrices with CERT7: the bits, finite, bounded, isolated.
+    """Do a test of the stress matrices with CERT7 and CERT8: bits, finite, isolated.
 
-    The test of the stress matrices of each scaling, with the schedule CERT7_ROBUST and
-    its preset (the split in each step). On the CPU spec, CERT7 gives the matrices of
-    rank 1 an error near 1.9e-2, against 7.3e-3 for CERT6: the 7 steps lift the fp16
-    noise of the null directions more.
+    The test of the stress matrices of each scaling, with the schedule and its preset
+    (the split in each step). On the CPU spec, the matrices of rank 1 get an error
+    near 7.3e-3 with CERT6, 1.9e-2 with CERT7 and 4.1e-2 with CERT8: the longer
+    schedules lift the fp16 noise of the null directions more.
     """
-    cert7 = ns16.CERT7_ROBUST
+    schedule = LONG_SCHEDULES[name]
     rows, cols = shape
     ordinary = momentum_like(2, rows, cols, seed=74)
-    alone = ns16.orthogonalize_fp16(ordinary, scaling="robust", schedule=cert7).clone()
+    alone = ns16.orthogonalize_fp16(
+        ordinary, scaling="robust", schedule=schedule
+    ).clone()
     for label, special in stress_cases(rows, cols, seed=75).items():
         G = torch.stack([special, ordinary[0], ordinary[1], special])
-        out = ns16.orthogonalize_fp16(G, scaling="robust", schedule=cert7)
+        out = ns16.orthogonalize_fp16(G, scaling="robust", schedule=schedule)
         assert_same_layout_bits(out[1:3], alone)
-        wanted = spec_bits(G[:1], "robust", schedule=cert7)
+        wanted = spec_bits(G[:1], "robust", schedule=schedule)
         assert_same_layout_bits(out[:1], wanted)
         assert torch.isfinite(out).all(), label
-        reference = exact(G[:1], "robust", cert7)[0]
+        reference = exact(G[:1], "robust", schedule)[0]
         norm = float(torch.linalg.vector_norm(reference))
         if norm == 0.0:
             assert float(out[0].abs().max()) == 0.0, label
@@ -1572,17 +1606,21 @@ def test_ws_residual_steps_give_the_triton_bits(residual_steps: int) -> None:
 
 @pytest.mark.gpu
 @needs_ws
+@pytest.mark.parametrize("name", LONG_SCHEDULES)
 @pytest.mark.parametrize("residual_steps", [None, 4])
-def test_ws_cert7_gives_the_triton_bits(residual_steps: int | None) -> None:
-    """Do a test of CERT7 in the WS levels: the bits of the Triton levels and the spec.
+def test_ws_long_schedule_gives_the_triton_bits(
+    residual_steps: int | None, name: str
+) -> None:
+    """Do a test of CERT7 and CERT8 in the WS levels: the Triton and the spec bits.
 
-    The WS levels have 7 steps, one CTA for each SM and no spills.
+    The WS levels have the steps of the schedule, one CTA for each SM and no spills.
     """
+    schedule = LONG_SCHEDULES[name]
     inputs = make_inputs(SMALL_WS, seed=76)
-    options = dict(schedule=ns16.CERT7_ROBUST, residual_steps=residual_steps)
+    options = dict(schedule=schedule, residual_steps=residual_steps)
     plan = build_plan(SMALL_WS, gemm="ws", scaling="robust", **options)
     assert set(plan.classes.values()) == {"ws"}
-    assert plan._plan.ws.steps == 7
+    assert plan._plan.ws.steps == len(schedule)
     assert_ws_bits(SMALL_WS, inputs, plan(inputs), "robust", **options)
     assert_ws_counters_zero(plan)
     for key, kernel in plan._plan.ws._compiled.items():

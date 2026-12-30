@@ -16,9 +16,9 @@ margin 1.0125 and eps 1e-7. The argument ``scaling`` selects one of two scalings
   iteration (``newton_schulz``). X is one fp16 tensor.
 - "robust": the scaling of the Mockingbird optimizer. N = S4 = ‖G Gᵀ‖_F^½, the fp8
   split storage of X, and the schedule of the argument ``schedule``: the certified
-  :data:`CERT6_ROBUST` (6 steps, the preset), ``CERT7_ROBUST`` of
-  ``mockingbird.schedules`` (7 steps), or another schedule of 1 to 8 steps. S4 >=
-  σ_max, thus each singular value of X0 is at most 1/margin.
+  :data:`CERT6_ROBUST` (6 steps, the preset), ``CERT7_ROBUST`` (7 steps) or
+  ``CERT8_ROBUST`` (8 steps) of ``mockingbird.schedules``, or another schedule of 1 to
+  8 steps. S4 >= σ_max, thus each singular value of X0 is at most 1/margin.
 
 The body stores X, A and B in fp16. The error of the bf16 iteration is large, and a
 plain fp16 iteration can overflow. Thus each stored tensor has a power-of-two scale
@@ -48,11 +48,11 @@ The contract of each scaling is:
    and SM budget. The specification emulates each rounding point in fp64. Its GEMM
    accumulator is a chain of tensor-core chunks in increasing k.
 2. The relative Frobenius error against an fp64 iteration with the same schedule and
-   the same normalization is less than 2.5e-3 (default) or 1.5e-3 (robust, CERT6 and
-   CERT7) for each matrix of the tests: the workload shapes, partial tiles, square
-   groups and short sides down to 7. For a short side of 16 or less the error depends
-   more on the input: with 40 random seeds, it is at most 4.6e-3 (default) and
-   1.8e-3 (robust, CERT6).
+   the same normalization is less than 2.5e-3 (default) or 1.5e-3 (robust, CERT6,
+   CERT7 and CERT8) for each matrix of the tests: the workload shapes, partial tiles,
+   square groups and short sides down to 7. For a short side of 16 or less the error
+   depends more on the input: with 40 random seeds, it is at most 4.6e-3 (default)
+   and 1.8e-3 (robust, CERT6).
 3. A finite input gives a finite output, also for the stress matrices (rank 1, flat
    or steep spectra, magnitudes from 1e-38 to 1e36, a zero matrix). A matrix with a
    NaN or an inf gives NaN, and the other matrices keep their bits. With the default
@@ -167,7 +167,8 @@ table, a new copy buffer or a compile raises ValueError.
 
 Public names: :func:`orthogonalize_fp16`, :func:`freeze_plans`,
 :class:`GroupedNewtonSchulzFp16`, :data:`SCALINGS`, :data:`CLIENT_5`,
-:data:`CERT6_ROBUST`, :data:`CERT7_ROBUST`, :data:`MAX_SINGLE_PLANS`.
+:data:`CERT6_ROBUST`, :data:`CERT7_ROBUST`, :data:`CERT8_ROBUST`,
+:data:`MAX_SINGLE_PLANS`.
 """
 
 from __future__ import annotations
@@ -197,6 +198,7 @@ from mockingbird.kernels._ns16_kernel import GROUP_FIELDS, ns16_level_kernel
 from mockingbird.kernels._ns16_schedule import (
     CERT6_ROBUST,
     CERT7_ROBUST,
+    CERT8_ROBUST,
     CLIENT_5,
     FP32_EPS,
     FP32_MARGIN,
@@ -235,6 +237,7 @@ if TYPE_CHECKING:
 __all__ = [
     "CERT6_ROBUST",
     "CERT7_ROBUST",
+    "CERT8_ROBUST",
     "CLIENT_5",
     "MAX_SINGLE_PLANS",
     "SCALINGS",
@@ -1403,7 +1406,7 @@ class GroupedNewtonSchulzFp16:
             schedule: The robust scaling only: the (a, b, c) of each step, 1 to 8
                 steps. None (the preset value) gives CERT6_ROBUST. The certified
                 schedules are in ``mockingbird.schedules`` (CERT6_ROBUST,
-                CERT7_ROBUST). The default scaling must give None
+                CERT7_ROBUST, CERT8_ROBUST). The default scaling must give None
 
         Raises:
             ValueError: If a spec, a dtype, the scaling, the budget, the device, gemm,
